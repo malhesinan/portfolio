@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.local
+.DS_Store
+.claude/
+# Personal data: never commit
+portfolio-backup-*.json
+# local end-to-end checks with sample data (not committed)
+tests/e2e/
