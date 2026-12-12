@@ -281,6 +281,9 @@ body:not(.signed-in) h1{font-size:28px}
 
 /* tablets: dashboard in four columns */
 @media (min-width:700px){
+  /* Today by market sits in a narrow column here: amount and % go under the name instead of beside it */
+  .a-mkt .mrow{grid-template-columns:auto minmax(0,1fr)}
+  .a-mkt .mrow .rt{grid-column:2;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px}
   .dash{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"value ret today mkts" "perf perf perf mkt" "alloc alloc movers movers"}
   .k-value,.k-mkts{display:flex}
   .a-value{grid-area:value}.a-mkts{grid-area:mkts}
