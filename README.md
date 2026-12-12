@@ -12,7 +12,7 @@ Mobile-first; installable on iPhone (Safari → Share → Add to Home Screen).
   **Shared with Daily Compass's Portfolio tab**: both apps read and write the same rows, so they always show the same numbers.
   Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
   Nothing is kept in the browser except the sign-in token and view settings (last tab, sort, chart periods, benchmark).
-- Sign-in: `public/meshari-auth.js` (shared module, v1.0.0, unchanged copy). A new device asks for email and password once; after that it opens
+- Sign-in: `public/meshari-auth.js` (shared module, v1.1.0, unchanged copy). A new device asks for email and password once; after that it opens
   straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).

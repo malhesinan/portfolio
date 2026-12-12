@@ -14,7 +14,7 @@ self.addEventListener('install', (event) => {
       .map((m) => m[1])
       .filter((u) => !u.startsWith('http'));
     await cache.put('./', new Response(html, { headers: { 'Content-Type': 'text/html' } }));
-    await cache.addAll(assets);
+    await cache.addAll(assets.map((u) => new Request(u, { cache: 'reload' })));
   })());
 });
 
