@@ -57,10 +57,9 @@ const anyOpen = () => ["us", "kw"].some((m) => (market(m) || {}).open);
 const mktChip = (m) => (m ? '<span class="mkt' + (m.open ? " on" : "") + '"><i></i><b>' + m.name + "</b> " + esc(m.text) + "</span>" : "");
 
 export function priceStatus() {
-  if (!canFetch()) return '<p class="hint">Demo mode: no live prices, so holdings are valued at cost.</p>';
   const st = S.px.state;
   const msg = st === "loading" ? "Updating prices…"
-    : st === "missing" ? "Live prices need the “market” function in Supabase (setup step 4 in the README)."
+    : st === "missing" ? "Live prices aren't switched on yet: the “market” price function isn't in Supabase. Holdings are valued at their last saved price."
     : st === "error" ? "Couldn't update prices just now. Trying again shortly."
     : S.px.at ? "Prices as of " + fmtTime(S.px.at) + (anyOpen() ? " · refreshing every 30 seconds" : " · markets closed") : "Prices update automatically.";
   let h = '<div class="pxline"><p class="hint">' + msg + '</p><button class="btn ghost sm" data-act="px"' + (st === "loading" ? " disabled" : "") + ">Refresh</button></div>";
@@ -366,7 +365,6 @@ function heldData(range) {
 }
 
 function heldView(from) {
-  if (!canFetch()) return '<section class="card"><p class="hint">Price history needs live prices, which demo mode doesn\'t have.</p></section>';
   const { pos, data, loading } = heldData(S.range);
   const hs = heldSeries(pos, data, fxRate(S), from);
   if (hs.pts.length < 2) return '<section class="card"><p class="hint">' + (loading ? "Loading price history…" : "No price history for your holdings yet.") + "</p></section>";
@@ -435,7 +433,6 @@ const stat = (k, v) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>";
 
 function priceChart(h0, r, sym, a, dp) {
   let h = '<section class="card"><div class="card-h">' + seg("dRange", DRANGES, S.dRange, "Chart period");
-  if (!canFetch()) return h + '</div><p class="hint">Charts need live prices, which demo mode doesn\'t have.</p></section>';
   const hr = S.dRange === "1D" ? "1d" : S.dRange === "5Y" ? "5y" : "1y";
   const { data, loading } = history(hr, [sym]);
   const hist = data[sym];
@@ -475,6 +472,14 @@ function rangeBar(r, q, dp, sym) {
 /* ---------- footer ---------- */
 const SYNC_LABEL = { synced: "Synced", syncing: "Syncing…", offline: "Offline", error: "Sync error" };
 export function footer() {
-  const st = S.mode === "local" ? '<span class="sync-dot"></span>Demo' : '<span class="sync-dot s-' + (S.sync || "syncing") + '"></span>' + SYNC_LABEL[S.sync || "syncing"];
-  return '<footer class="foot"><span>' + st + '</span><button class="linkbtn" data-act="export">Export backup</button>' + (S.mode === "db" ? '<button class="linkbtn" data-act="signout">Sign out</button>' : "") + "</footer>";
+  const st = '<span class="sync-dot s-' + (S.sync || "syncing") + '"></span>' + SYNC_LABEL[S.sync || "syncing"];
+  return '<footer class="foot"><span>' + st + '</span><button class="linkbtn" data-act="export">Export backup</button>' +
+    '<button class="linkbtn" data-act="devices">Devices</button><button class="linkbtn" data-act="signout">Sign out this device</button></footer>';
+}
+
+// Supabase can't be reached at start: nothing is kept on this device, so there is nothing to show.
+export function vOffline() {
+  return '<header class="head"><div>' + logo("logo logo-lg") + '<h1 style="margin-top:14px">Can’t reach your data</h1></div></header>' +
+    '<section class="card"><p class="muted" style="margin:0">Check your connection and try again. Nothing is kept on this device.</p>' +
+    '<div class="actions"><button class="btn" data-act="reload">Try again</button></div></section>';
 }

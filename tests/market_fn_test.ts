@@ -19,8 +19,15 @@ function meta(sym: string, extra: Record<string, unknown>) {
   };
 }
 const day = 86400;
-globalThis.fetch = (async (input: string | URL | Request) => {
+// The trust check calls public.meshari_session_active() with the caller's token.
+Deno.env.set("SUPABASE_URL", "https://proj.supabase.co");
+const TRUSTED = "Bearer trusted-device", REVOKED = "Bearer revoked-device";
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input);
+  if (url.endsWith("/rest/v1/rpc/meshari_session_active")) {
+    const auth = new Headers(init?.headers).get("authorization");
+    return new Response(JSON.stringify(auth === TRUSTED), { status: 200 });
+  }
   calls.push(url);
   const sym = decodeURIComponent(url.split("/chart/")[1].split("?")[0]);
   const range = new URL(url).searchParams.get("range");
@@ -38,7 +45,17 @@ globalThis.fetch = (async (input: string | URL | Request) => {
 }) as typeof fetch;
 
 await import("../supabase/functions/market/index.ts");
-const post = async (body: unknown) => (await handler(new Request("http://x", { method: "POST", body: JSON.stringify(body) }))).json();
+const req = (body: unknown, auth: string | null = TRUSTED, method = "POST") =>
+  handler(new Request("http://x", { method, body: method === "POST" ? JSON.stringify(body) : undefined, headers: auth ? { authorization: auth, apikey: "pk" } : {} }));
+const post = async (body: unknown) => (await req(body)).json();
+
+Deno.test("refuses a missing token, a signed-out device and GET", async () => {
+  const n = calls.length;
+  assertEquals((await req({ quotes: ["MSFT"] }, null)).status, 401);
+  assertEquals((await req({ quotes: ["MSFT"] }, REVOKED)).status, 401);
+  assertEquals((await req(null, TRUSTED, "GET")).status, 405);
+  assertEquals(calls.length, n); // Yahoo was never called
+});
 
 Deno.test("quotes: price, previous close, session state", async () => {
   const r = await post({ quotes: ["MSFT", "NBK.KW", "KWD=X", "BAD", "HOLIDAY", "SHUT", "not a symbol!"] });

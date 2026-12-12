@@ -1,8 +1,9 @@
 // Prices and price history, from the Supabase Edge Function "market" (Yahoo Finance underneath).
 //
 // Live quotes refresh every 30 seconds while the app is on screen and a market is open (every 5 minutes otherwise).
-// They live in memory and on this device; every 10 minutes they are also saved onto the holdings,
+// They live in memory only; every 10 minutes they are also saved onto the holdings in Supabase,
 // so Daily Compass, your other devices and the daily history get them without a write every 30 seconds.
+// Price history is kept in memory for the session too: nothing is stored in this browser.
 
 import { S, render, today } from "./state.js";
 import { put, putMany } from "./store.js";
@@ -19,13 +20,12 @@ async function call(body) {
 }
 
 /* ---------- live quotes ---------- */
-const LIVE_MS = 30e3, IDLE_MS = 5 * 60e3, SAVE_MS = 10 * 60e3, LIVE_KEY = "pf-live";
+const LIVE_MS = 30e3, IDLE_MS = 5 * 60e3, SAVE_MS = 10 * 60e3;
 let pxBusy = false, savedAt = 0;
-try { const v = JSON.parse(localStorage.getItem(LIVE_KEY) || "{}"); S.live = v.live || {}; S.px.at = v.at || 0; } catch {}
 const anyOpen = () => Object.values(S.live).some((q) => q.state === "open");
 
 export async function refreshPrices(force) {
-  if (!sb || !navigator.onLine || pxBusy || document.visibilityState === "hidden") return;
+  if (!sb || !S.loaded || !navigator.onLine || pxBusy || document.visibilityState === "hidden") return;
   const unpriced = S.holdings.some((h) => !S.live[yahooSymbol(h)] && !(S.px.missing || []).includes(h.ticker)); // e.g. just synced or just added
   if (!force && !unpriced && Date.now() - S.px.at < (anyOpen() ? LIVE_MS : IDLE_MS) - 2000) return;
   pxBusy = true;
@@ -36,12 +36,13 @@ export async function refreshPrices(force) {
     const now = Date.now();
     for (const [sym, q] of Object.entries(quotes)) S.live[sym] = { ...q, at: q.time ? q.time * 1000 : now, fetched: now };
     S.px = { state: "ok", at: Date.now(), missing: S.holdings.filter((h) => !quotes[yahooSymbol(h)]).map((h) => h.ticker) };
-    try { localStorage.setItem(LIVE_KEY, JSON.stringify({ live: S.live, at: S.px.at })); } catch {}
     persist(force);
     liveRender();
   } catch (e) {
     console.warn("Price update failed:", e);
-    S.px.state = e && e.context && e.context.status === 404 ? "missing" : "error"; // 404: the function isn't deployed yet
+    const st = e && e.context && e.context.status;
+    S.px.state = st === 404 ? "missing" : "error"; // 404: the function isn't deployed yet
+    if (st === 401 && navigator.onLine) location.reload(); // this device was signed out: back to the sign-in screen
     liveRender();
   } finally { pxBusy = false; }
 }
@@ -61,12 +62,12 @@ function persist(force) {
     const v = { ...h, price: q.price, priceAt: q.at };
     if (q.prev > 0) v.day = { prev: q.prev, at: q.at };
     delete v.id;
-    docs.push({ coll: "holdings", id: h.id, data: v });
+    docs.push({ kind: "holdings", id: h.id, data: v });
   });
   const fx = S.live[FX_SYMBOL];
   if (fresh(fx) && (due || !seen.has(FX_SYMBOL)) && fx.price > 0.2 && fx.price < 0.5) {
     seen.add(FX_SYMBOL);
-    if (Math.abs(fx.price - (num(S.pf.fx && S.pf.fx.usdkwd) || 0)) >= 0.00005) docs.push({ coll: "pf", id: "fx", data: { usdkwd: +fx.price.toFixed(5), at: Date.now(), auto: true } });
+    if (Math.abs(fx.price - (num(S.pf.fx && S.pf.fx.usdkwd) || 0)) >= 0.00005) docs.push({ kind: "pf", id: "fx", data: { usdkwd: +fx.price.toFixed(5), at: Date.now(), auto: true } });
   }
   if (due) savedAt = Date.now();
   putMany(docs);
@@ -74,10 +75,11 @@ function persist(force) {
 }
 
 // One total per day for the history (same record Daily Compass keeps, plus the split by account).
+// Rewritten only when the total or cost changed: Daily Compass saves the same record without the split.
 export function snapshot() {
   if (!S.synced) return;
   const v = snapshotDoc(S), old = S.snaps[today()];
-  if (!v || (old && old.total === v.total && old.cost === v.cost && old.parts)) return;
+  if (!v || (old && old.total === v.total && old.cost === v.cost)) return;
   put("snaps", v.date, v);
 }
 
@@ -97,17 +99,12 @@ setInterval(() => refreshPrices(), LIVE_MS);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshPrices(); });
 
 /* ---------- price history ---------- */
-// "1y" (daily) and "5y" (weekly) are kept on this device for the day; "1d" (5-minute bars) for 2 minutes.
-const HIST_KEY = (r) => "pf-hist-" + r;
+// "1y" (daily) and "5y" (weekly) are kept in memory for the day; "1d" (5-minute bars) for 2 minutes.
 const inflight = {};
 
 function histStore(range) {
   let st = S.hist[range];
-  if (!st) {
-    st = { day: "", data: {}, miss: {}, at: {} };
-    if (range !== "1d") try { Object.assign(st, JSON.parse(localStorage.getItem(HIST_KEY(range)) || "{}")); } catch {}
-    S.hist[range] = st;
-  }
+  if (!st) S.hist[range] = st = { day: "", data: {}, miss: {}, at: {} };
   if (range !== "1d" && st.day !== today()) { st.day = today(); st.data = {}; st.miss = {}; }
   return st;
 }
@@ -134,7 +131,6 @@ async function load(range, syms) {
       const { history: h = {} } = await call({ history: { symbols: part, range } });
       const st = histStore(range);
       part.forEach((s) => { if (h[s] && h[s].t.length) { st.data[s] = h[s]; st.at[s] = Date.now(); } else st.miss[s] = true; });
-      if (range !== "1d") try { localStorage.setItem(HIST_KEY(range), JSON.stringify({ day: st.day, data: st.data, miss: st.miss })); } catch {}
     }
   } catch (e) {
     console.warn("History failed:", e);

@@ -1,6 +1,6 @@
-// Supabase Edge Function "market", used by the Portfolio app.
-// Prices come from Yahoo Finance (free, no key; US quotes are near real time, Boursa Kuwait about 15 minutes delayed).
-// Daily Compass keeps using its own "quotes" function; this one does not change it.
+// Supabase Edge Function "market" (project "Meshari Applications"), used by the Portfolio app.
+// Prices come from Yahoo Finance (free, no key, unofficial; US quotes are near real time, Boursa Kuwait about 15 minutes delayed).
+// Daily Compass keeps using the "quotes" function; this one does not change it.
 //
 // Request (POST, both parts optional):
 //   { "quotes":  ["MSFT", "NBK.KW", "KWD=X", "^GSPC"],
@@ -14,7 +14,8 @@
 // state    = "open" or "closed" (regular session only)
 // start/end = the current or next regular session, unix seconds
 // Kuwait prices arrive from Yahoo in fils (currency "KWF"); they are converted to KWD here.
-// Only signed-in users of the app can call it (leave "Verify JWT" on).
+// Access: verify_jwt is on (a signed-in user's token is required), and the device must still be trusted
+// (public.meshari_session_active()), so a signed-out device loses access at once. Same check as "quotes".
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +24,31 @@ const CORS = {
 };
 
 // range asked for -> Yahoo range and bar size
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+function publishableKey(req: Request): string {
+  const sent = req.headers.get("apikey");
+  if (sent) return sent;
+  try {
+    return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default ?? "";
+  } catch {
+    return "";
+  }
+}
+
+// true only for a signed-in user on a device that hasn't been signed out
+async function trustedDevice(req: Request): Promise<boolean> {
+  const auth = req.headers.get("authorization");
+  if (!auth) return false;
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/meshari_session_active`, {
+    method: "POST",
+    headers: { apikey: publishableKey(req), authorization: auth, "content-type": "application/json" },
+    body: "{}",
+  });
+  return res.ok && (await res.json()) === true;
+}
+
 const RANGES: Record<string, [string, string]> = {
   "1d": ["1d", "5m"],
   "1mo": ["1mo", "1d"],
@@ -125,6 +151,8 @@ const clean = (list: unknown, max: number) =>
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  if (!(await trustedDevice(req).catch(() => false))) return json({ error: "Not signed in on a trusted device" }, 401);
   const body = await req.json().catch(() => ({}));
   const out: Record<string, unknown> = {};
 
@@ -136,5 +164,5 @@ Deno.serve(async (req) => {
     const range = RANGES[h.range] ? h.range : "1y";
     out.history = await each(clean(h.symbols, 60), 6, (s) => history(s, range));
   }
-  return new Response(JSON.stringify(out), { headers: { ...CORS, "Content-Type": "application/json" } });
+  return json(out);
 });

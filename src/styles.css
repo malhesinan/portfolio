@@ -62,6 +62,7 @@ a{color:var(--blue)}
 .acct-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .acct-h .r{text-align:right;display:flex;flex-direction:column}
 .notice{font-size:13px;padding:10px 12px;border-radius:12px;background:var(--orange-soft);color:var(--warn)}
+.notice-btn{border:0;width:100%;text-align:left;font:inherit;font-size:13px;cursor:pointer}
 .empty{font-size:14px;color:var(--muted);padding:16px;border:1px dashed var(--line);border-radius:14px;background:var(--surface)}
 .linkbtn{border:0;background:none;color:var(--blue);padding:4px 0;font-size:13.5px;font-weight:600;text-align:left;align-self:flex-start}
 
@@ -265,7 +266,7 @@ body:not(.signed-in) .tabs{display:none}
 .tab svg{width:22px;height:22px}
 .tab[aria-current=page]{color:var(--blue);font-weight:600}
 
-/* footer, sign-in, passcode */
+/* footer and sign-in/offline screens */
 .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;font-size:13px;color:var(--muted);padding-top:8px}
 .foot>span{display:inline-flex;align-items:center;gap:6px}
 .foot .linkbtn{color:var(--muted);font-weight:500;min-height:40px;align-self:center}
@@ -275,22 +276,8 @@ body:not(.signed-in) .tabs{display:none}
 .sync-dot.s-error{background:var(--red)}
 body:not(.signed-in) .wrap{max-width:440px;min-height:86vh;justify-content:center}
 body:not(.signed-in) .logo-lg{width:56px;height:56px;display:block}
+[data-view="offline"] .logo-lg{width:56px;height:56px;display:block}
 body:not(.signed-in) h1{font-size:28px}
-#login{gap:14px}
-.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
-.lock-in{width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
-.lock-in .logo-lg{width:52px;height:52px}
-.lock-in .eyebrow{font-family:var(--f-display);font-size:16px;font-weight:600;color:var(--ink)}
-.dots{display:flex;gap:16px;margin-top:4px}
-.dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--blue)}
-.dots i.on{background:var(--blue)}
-.dots.shake{animation:shake .35s}
-@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
-.lock-err{min-height:1.4em;font-size:13px;color:var(--down)}
-.keypad{display:grid;grid-template-columns:repeat(3,72px);gap:14px 24px}
-.keypad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-family:var(--f-display);font-size:26px;font-weight:500;box-shadow:var(--shadow)}
-.keypad button:active{background:var(--blue-soft)}
-.keypad button.txt{border:0;background:transparent;box-shadow:none;font-family:var(--f-body);font-size:13px;font-weight:500;color:var(--muted)}
 
 /* tablets: dashboard in four columns */
 @media (min-width:700px){

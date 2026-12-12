@@ -1,9 +1,9 @@
-// Daily Compass service worker: makes the app open offline.
+// Portfolio service worker: makes the app's files load fast and open offline (to the "Try again" screen).
 // - Page (HTML): network first, fall back to the cached copy when offline.
-// - Static files (JS/CSS/icons/Google Fonts): cache first (app filenames change on every build).
-// - Supabase API calls are not touched; the app queues changes itself while offline.
-const CACHE = 'portfolio-v1';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+// - Static files (JS/CSS/fonts/icons/the pinned supabase-js file): cache first (app filenames change on every build).
+// - Supabase API calls are not touched. No app data is ever stored here: it lives only in Supabase.
+const CACHE = 'portfolio-v2';
+const STATIC_HOSTS = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET') return;
-  if (url.origin !== self.location.origin && !FONT_HOSTS.includes(url.hostname)) return;
+  if (url.origin !== self.location.origin && !STATIC_HOSTS.includes(url.hostname)) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

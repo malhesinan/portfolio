@@ -1,3 +1,4 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({});
+// Relative paths: the same build works at portfolio.meshari.app/ and at malhesinan.github.io/portfolio/.
+export default defineConfig({ base: "./" });

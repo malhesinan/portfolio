@@ -1,10 +1,10 @@
 // Screens on the page, taps, and moving between screens.
 
 import { S, setRenderer, render, esc, today } from "./state.js";
-import { put, del, initStore, backupJSON } from "./store.js";
+import { put, del, initStore, backupJSON, unsent, dropUnsent, retry } from "./store.js";
 import { setClient, refreshPrices, snapshot, afterSync } from "./market.js";
 import { num, acctOf, assets } from "./calc.js";
-import { TABS, vOverview, vType, vHistory, vDetail, footer } from "./views.js";
+import { TABS, vOverview, vType, vHistory, vDetail, vOffline, footer } from "./views.js";
 import { bindCharts } from "./chart.js";
 import { logo } from "./logo.js";
 
@@ -41,8 +41,10 @@ function draw() {
   const keep = {};
   app.querySelectorAll("input[id],textarea[id],select[id]").forEach((el) => (keep[el.id] = el.value));
   const focus = document.activeElement && document.activeElement.id;
+  if (S.mode === "offline") { app.innerHTML = vOffline(); app.dataset.view = "offline"; document.getElementById("tabs").innerHTML = ""; return; }
   let h = "";
-  if (S.mode === "local") h += '<div class="notice">Demo mode: no sign-in, saved on this device only, no live prices.</div>';
+  if (S.sync === "offline") h += '<div class="notice">Offline. Keep the app open: changes not sent yet go to Supabase when you\'re back online.</div>';
+  if (S.sync === "error") h += '<button class="notice notice-btn" data-act="retry">Couldn\'t sync just now. Tap to try again.</button>';
   if (S.err) h += '<div class="notice" role="alert">' + esc(S.err) + "</div>";
   if (!S.loaded) h += '<p class="muted">Loading your portfolio…</p>';
   else h += (S.route.tab === "detail" ? vDetail(S.route.id) : S.route.tab === "overview" ? vOverview() : S.route.tab === "history" ? vHistory() : vType(S.route.tab)) + footer();
@@ -145,12 +147,15 @@ function act(a, d) {
       link.href = URL.createObjectURL(blob); link.download = "portfolio-backup-" + today() + ".json"; link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000); break;
     }
+    case "devices": window.MeshariAuth.openDevices(); break;
+    case "reload": location.reload(); break;
+    case "retry": retry(); break;
     case "signout": {
-      let n = 0;
-      try { n = JSON.parse(localStorage.getItem("pf-outbox") || "[]").length; } catch {}
-      if (!confirm(n ? n + " change(s) haven't synced yet and will be lost. Sign out anyway?" : "Sign out on this device? Daily Compass on this device signs out too, because they share the sign-in.")) return;
-      try { ["pf-data", "pf-outbox", "pf-live", "pf-hist-1y", "pf-hist-5y", "dc-last-user", "dc-passcode", "dc-passcode-tries"].forEach((k) => localStorage.removeItem(k)); } catch {}
-      sb.auth.signOut({ scope: "local" }).finally(() => location.reload());
+      const n = unsent();
+      if (!confirm(n ? n + " change(s) haven't reached Supabase yet and will be lost. Sign out this device anyway?"
+        : "Sign out this device? Your other meshari.app apps on this device sign out too, and you'll need your email and password here next time.")) return;
+      dropUnsent();
+      window.MeshariAuth.signOut();
       break;
     }
   }
@@ -169,10 +174,17 @@ document.addEventListener("keydown", (e) => {
   else if (id.startsWith("he-") && S.editing) { e.preventDefault(); act("hsave", { id: S.route.id }); }
 });
 
+// Supabase can't be reached at start: nothing is kept on this device, so there is nothing to show.
+export function showOffline() {
+  S.started = true; S.mode = "offline";
+  setRenderer(draw); render();
+}
+
 export function startApp({ supabase, userId }) {
   sb = supabase;
   setClient(supabase);
-  try { Object.assign(S, JSON.parse(localStorage.getItem("pf-prefs") || "{}")); } catch {}
+  // View settings only (sort, chart periods, benchmark): the one thing besides the last tab kept in this browser.
+  try { const p = JSON.parse(localStorage.getItem("pf-prefs") || "{}"); PREFS.forEach((k) => { if (typeof p[k] === "string") S[k] = p[k]; }); } catch {}
   S.route = readRoute();
   if (S.route.tab === "detail") { let t = null; try { t = localStorage.getItem("pf-tab"); } catch {} S.from = TAB_IDS.includes(t) ? t : null; }
   else S.from = S.route.tab;
@@ -180,8 +192,7 @@ export function startApp({ supabase, userId }) {
   document.body.classList.add("signed-in");
   setRenderer(draw);
   render();
-  initStore(supabase, userId, afterSync);
-  refreshPrices();
+  initStore(supabase, userId, afterSync); // prices are fetched once the holdings have arrived (afterSync)
   // Roll the day over if the app stays open past midnight
   let day = today();
   setInterval(() => { if (today() !== day) { day = today(); render(); } }, 60000);

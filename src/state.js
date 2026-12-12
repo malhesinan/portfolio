@@ -1,7 +1,7 @@
 // App state and small helpers shared by every module.
 
 export const S = {
-  // Shared with Daily Compass (Supabase table "docs"): holdings, fund values + USD→KWD rate, one total per day.
+  // Shared with Daily Compass (Supabase table portfolio_records): holdings, fund values + USD→KWD rate, one total per day.
   holdings: [], pf: {}, snaps: {},
   live: {},  // latest quote per Yahoo symbol: { price, prev, currency, at, state, start, end, name, exchange, hi52, lo52 }
   hist: {},  // price history cache per range ("1d", "1y", "5y")
