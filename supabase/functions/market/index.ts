@@ -23,7 +23,6 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// range asked for -> Yahoo range and bar size
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -49,6 +48,7 @@ async function trustedDevice(req: Request): Promise<boolean> {
   return res.ok && (await res.json()) === true;
 }
 
+// range asked for -> Yahoo range and bar size
 const RANGES: Record<string, [string, string]> = {
   "1d": ["1d", "5m"],
   "1mo": ["1mo", "1d"],
