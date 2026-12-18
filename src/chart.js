@@ -16,6 +16,7 @@ export function niceTicks(lo, hi, n) {
 // o.series: [{ name, cls: "s1"|"s2"|"s3", pts: [{ x: ms, y }] }]   (the first series leads the tooltip)
 // o.fmtY(v, step), o.fmtX(ms, spanMs), o.tip(ms, [y per series]) -> html
 // o.refs: [{ y, label, cls, fit }]  dashed level lines (fit: stretch the axis to include it)
+// o.vlines: [x]  dashed vertical dividers
 export function lineChart(id, o) {
   const ser = o.series.filter((s) => s.pts.length > 1);
   if (!ser.length) return "";
@@ -42,6 +43,8 @@ export function lineChart(id, o) {
     g += '<line class="ref ' + (r.cls || "") + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/>' +
       (r.label ? '<text class="ref-l ' + (r.cls || "") + '" x="' + (W - R - 4) + '" y="' + (+y - 5) + '" text-anchor="end">' + r.label + "</text>" : "");
   });
+  // dashed vertical dividers, e.g. where a chart on trading time skips the hours between sessions
+  (o.vlines || []).forEach((x) => { if (x > x0 && x < x1) g += '<line class="vsep" x1="' + X(x).toFixed(1) + '" x2="' + X(x).toFixed(1) + '" y1="' + T + '" y2="' + (T + ih) + '"/>'; });
   const path = (pts) => pts.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + Y(p.y).toFixed(1)).join(" ");
   const lead = ser[0], lp = lead.pts[lead.pts.length - 1];
   // soft fill under the lead line, fading down (green, red or blue to match it)

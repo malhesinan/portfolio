@@ -28,12 +28,12 @@ On phones there's a bottom tab bar; on a laptop the tabs become a sidebar and th
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | Total value and gain in KWD · today's move in KWD and %, for USA and Kuwait, next to the S&P 500 · US market and Boursa Kuwait open/closed · top movers · allocation by type |
+| **Overview** | Total value · total return since purchase (value now against the amount invested) · today's move in KWD and %, for USA and Kuwait, next to the S&P 500 · US market and Boursa Kuwait open/closed · top movers · allocation by type, with USA split into USA stocks and USA ETFs |
 | **USA** | US stocks and ETFs: value in USD and KWD, today's change, total gain · every position (sort by value, today, gain or A–Z) · add or update a holding |
 | **Kuwait** | Boursa Kuwait positions, the same way |
 | **Portfolio** | Managed portfolios valued from statements: Gatehouse Fund, plus any you add |
 | **Unlisted** | Unlisted holdings valued from statements or your estimate: Arabi Holding, plus any you add |
-| **History** | 1M / 3M / YTD / 1Y / All against the S&P 500 or SPUS · your record (time-weighted, so money you add isn't counted as gain) · today's holdings priced back · each holding's contribution in KWD |
+| **History** | 1D / 1M / 3M / YTD / 1Y / All against the S&P 500 or SPUS · your record (time-weighted, so money you add isn't counted as gain) · today's holdings priced back · each holding's contribution in KWD · 1D: the latest session of each market in 5-minute prices on trading time (the hours between the Kuwait and US sessions are skipped), the same KWD as Today's change |
 | **A holding** | Price chart 1D–5Y with your average cost marked · today's change · 52-week range · shares, cost, value, gain, weights · update or remove |
 
 **Prices** refresh every 30 seconds while the app is on screen and a market is open (every 5 minutes when both are closed).

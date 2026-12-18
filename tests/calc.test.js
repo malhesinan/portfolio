@@ -148,6 +148,42 @@ test("added portfolios and unlisted holdings count in their type and the total",
   assert.ok("m-x1" in snapshotDoc(S).parts);
 });
 
+test("1D: Kuwait morning and US evening sessions on one axis, against each previous close", async () => {
+  const { daySeries } = await import("../src/calc.js");
+  const T = (hm) => Math.floor(new Date("2026-12-17T" + hm + ":00").getTime() / 1000);
+  const hist = {
+    "NBK.KW": { prev: 1.0, t: [T("09:00"), T("09:05")], c: [1.01, 1.02] },
+    MSFT: { prev: 400, t: [T("17:30"), T("17:35")], c: [404, 408] },
+    "^GSPC": { prev: 5000, t: [T("17:30"), T("17:35")], c: [5050, 5025] },
+  };
+  const pos = [
+    { id: "c", ticker: "NBK", sym: "NBK.KW", sh: 1000, ccy: "KWD", prev: 1.0 },   // 1000 KWD at the previous close
+    { id: "a", ticker: "MSFT", sym: "MSFT", sh: 10, ccy: "USD", prev: 400 },      // 4000 USD × 0.25 = 1000 KWD
+  ];
+  const d = daySeries(pos, hist, 0.25, { sym: "^GSPC", prev: 5000 });
+  assert.deepEqual(d.pts.map((p) => p.t), [T("09:00"), T("09:05"), T("17:30"), T("17:35")]);
+  near(d.pts[0].r, 10 / 2000);            // NBK +10 KWD, MSFT still at its previous close
+  near(d.pts[1].r, 20 / 2000);
+  near(d.pts[3].r, (20 + 80 * 0.25) / 2000); // + MSFT +80 USD = 20 KWD
+  near(d.ret, 0.02);
+  assert.equal(d.pts[1].b, 0);            // the index hasn't opened yet
+  near(d.pts[2].b, 0.01); near(d.benchRet, 0.005);
+  near(d.rows.reduce((s, r) => s + r.kwd, 0), 40); // the same KWD as Today's change
+  near(d.rows.find((r) => r.id === "a").ret, 0.02);
+});
+
+test("1D: the live price ends the bars", async () => {
+  const { daySeries } = await import("../src/calc.js");
+  const hist = { X: { prev: 10, t: [1000, 1300], c: [10.5, 11] } };
+  // within the last 5-minute bar: replaces its close
+  near(daySeries([{ sym: "X", sh: 1, ccy: "KWD", prev: 10, px: 12, pxAt: 1400e3 }], hist, 0.3).ret, 0.2);
+  // later than that: adds a point
+  const d = daySeries([{ sym: "X", sh: 1, ccy: "KWD", prev: 10, px: 9, pxAt: 2000e3 }], hist, 0.3);
+  assert.equal(d.pts.length, 3); near(d.ret, -0.1);
+  // an older saved price is ignored
+  near(daySeries([{ sym: "X", sh: 1, ccy: "KWD", prev: 10, px: 50, pxAt: 500e3 }], hist, 0.3).ret, 0.1);
+});
+
 test("a freshly fetched live price wins, even over a price typed in Daily Compass later", () => {
   const now = 10_000_000;
   const h = { ticker: "X", acct: "us", price: 99, priceAt: now - 1000 }; // typed by hand a second ago

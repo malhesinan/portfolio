@@ -227,6 +227,54 @@ export function heldSeries(positions, hist, fx, from) {
 }
 function addDay(k, n) { const d = parse(k); d.setDate(d.getDate() + n); return key(d); }
 
+// End intraday bars on the latest price (same rule as the market function: within the same 5-minute bar it replaces the close).
+function withLast(h, px, atMs) {
+  if (px == null || !atMs || !h.t.length) return h;
+  const at = Math.floor(atMs / 1000), lt = h.t[h.t.length - 1];
+  if (at < lt) return h;
+  const t = h.t.slice(), c = h.c.slice();
+  if (at - lt < 300) c[c.length - 1] = px; else { t.push(at); c.push(px); }
+  return { ...h, t, c };
+}
+
+// 1D: the shares you hold, priced through the latest session of each market against its previous close
+// (the same move as Today's change). Before a market's first bar its holdings sit at the previous close.
+// positions: [{ id, ticker, sym, sh, ccy, prev, px, pxAt }]; hist: { sym: { prev, t: [unix s], c } } (5-minute bars)
+// bench: { sym, prev, px, pxAt } or null. Returns points { t, r, b } on one shared time axis.
+export function daySeries(positions, hist, fx, bench) {
+  const series = [];
+  positions.forEach((p) => {
+    const h = hist[p.sym];
+    if (!h || !h.t.length || !(p.sh > 0)) return;
+    const prev = p.prev > 0 ? p.prev : h.prev > 0 ? h.prev : null;
+    if (!prev) return;
+    const hh = withLast(h, p.px, p.pxAt);
+    series.push({ p, t: hh.t, c: hh.c, prev, w: p.ccy === "USD" ? fx : 1 });
+  });
+  if (!series.length) return { pts: [], rows: [], ret: null, benchRet: null };
+  let bh = bench && hist[bench.sym], bprev = null;
+  if (bh && bh.t.length) { bprev = bench.prev > 0 ? bench.prev : bh.prev > 0 ? bh.prev : null; bh = withLast(bh, bench.px, bench.pxAt); }
+  if (!bprev) bh = null;
+  const base = series.reduce((s, x) => s + x.p.sh * x.prev * x.w, 0);
+  const times = [...new Set([...series.flatMap((s) => s.t), ...(bh ? bh.t : [])])].sort((a, b) => a - b);
+  const last = series.map(() => null), k = series.map(() => 0);
+  let bk = 0, blast = null;
+  const pts = times.map((T) => {
+    let gain = 0;
+    series.forEach((s, i) => {
+      while (k[i] < s.t.length && s.t[k[i]] <= T) last[i] = s.c[k[i]++];
+      if (last[i] != null) gain += s.p.sh * (last[i] - s.prev) * s.w;
+    });
+    if (bh) while (bk < bh.t.length && bh.t[bk] <= T) blast = bh.c[bk++];
+    return { t: T, r: gain / base, b: bh ? (blast == null ? 0 : blast / bprev - 1) : null };
+  });
+  const rows = series.map((s) => {
+    const end = s.c[s.c.length - 1];
+    return { ...s.p, prev: s.prev, end, ret: end / s.prev - 1, kwd: s.p.sh * (end - s.prev) * s.w, from: dayOf(s.t[0]), late: false };
+  });
+  return { pts, rows, ret: pts[pts.length - 1].r, benchRet: bh ? bh.c[bh.c.length - 1] / bprev - 1 : null };
+}
+
 // Change of one price series from its first point in the range to its last (what the chart shows).
 export function periodChange(hist, from) {
   if (!hist || !hist.t.length) return null;

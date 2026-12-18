@@ -3,7 +3,7 @@
 import { S, esc, nf, signed, pct, cls, dpOf, key, parse, today, fmtDay, fmtTime, when, daysTo } from "./state.js";
 import {
   ACCTS, TYPES, BENCHES, FX_SYMBOL, acctOf, typeOf, assets, typeListed, num, yahooSymbol, fxRate, position, acctStats, fundStats, totals,
-  rangeStart, recordSeries, benchAlong, heldSeries, periodChange,
+  rangeStart, recordSeries, benchAlong, heldSeries, periodChange, daySeries,
 } from "./calc.js";
 import { history, canFetch } from "./market.js";
 import { lineChart } from "./chart.js";
@@ -84,7 +84,7 @@ export function av(ticker, lg) {
   return '<span class="av t' + (x % 4) + (lg ? " lg" : "") + " n" + txt.length + '" aria-hidden="true">' + esc(txt) + "</span>";
 }
 const tabIcon = (id) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + TABS.find((x) => x[0] === id)[2] + "</svg>";
-const COLOUR = { 1: "var(--blue)", 2: "var(--green)", 3: "var(--orange)", 4: "var(--navy)" };
+const COLOUR = { 1: "var(--blue)", 2: "var(--green)", 3: "var(--orange)", 4: "var(--navy)", 5: "var(--blue-2)" };
 
 // Phones: logo, live/closed and refresh at the top of each tab (laptops have the sidebar)
 export function brandBar() {
@@ -107,7 +107,9 @@ export function vOverview() {
   h += '<div class="dash">';
   // the four headline cards (laptops and tablets; phones show the first inside the chart card)
   h += '<section class="card kcard k-value a-value"><div class="eyebrow">Portfolio value</div><div class="big2">' + nf(t.tv, 3) + '<span class="ccy">KWD</span></div>' + chg(rec.pts.length > 1 ? rec.ret : null, 2, recNote) + "</section>";
-  h += '<section class="card kcard a-ret"><div class="eyebrow">Total return</div><div class="big2 ' + cls(pl) + '">' + signed(pl, 3) + '<span class="ccy">KWD</span></div>' + chg(t.tc ? pl / t.tc : null, 1) + "</section>";
+  // value now against what you paid for what you hold now (statement assets: against the amount invested)
+  h += '<section class="card kcard a-ret"><div class="eyebrow">Total return</div><div class="big2 ' + cls(pl) + '">' + signed(pl, 3) + '<span class="ccy">KWD</span></div>' + chg(t.tc ? pl / t.tc : null, 1, "(since purchase)") +
+    '<span class="hint">On ' + nf(t.tc, 3) + " KWD invested</span></section>";
   h += '<section class="card kcard a-today"><div class="eyebrow">Today\'s change</div><div class="big2 ' + cls(t.day) + '">' + (t.day == null ? "—" : signed(t.day, 3) + '<span class="ccy">KWD</span>') + "</div>" + (t.day == null ? '<span class="hint">Waiting for prices</span>' : chg(t.dayPct, 2)) + "</section>";
   const us = market("us"), kw = S.holdings.some((x) => x.acct === "kw") ? market("kw") : null;
   h += '<section class="card kcard k-mkts a-mkts"><div class="eyebrow">Markets</div>' +
@@ -148,10 +150,13 @@ function todayByMarket(us, kw) {
   return h + "</section>";
 }
 
-// By type, as a ring; each line opens its tab.
+// By type, as a ring, with USA split into stocks and ETFs; each line opens its tab.
+const USA_SPLIT = [["us", "USA stocks", 1], ["etf", "USA ETFs", 5]];
 function allocation(t) {
   if (!(t.tv > 0)) return "";
-  const L = t.types.filter((x) => x.has && x.value > 0), R = 62, C = 2 * Math.PI * R, gap = L.length > 1 ? 2.5 : 0;
+  const slices = t.types.flatMap((x) => x.id !== "usa" ? [{ ...x, tab: x.id }]
+    : USA_SPLIT.map(([id, name, col]) => { const p = t.parts.find((q) => q.id === id) || {}; return { id, tab: "usa", name, col, value: p.value || 0, has: !!p.has }; }));
+  const L = slices.filter((x) => x.has && x.value > 0), R = 62, C = 2 * Math.PI * R, gap = L.length > 1 ? 2.5 : 0;
   let at = 0;
   const arcs = L.map((p) => {
     const len = (p.value / t.tv) * C, a = '<circle cx="75" cy="75" r="' + R + '" fill="none" stroke="' + COLOUR[p.col] + '" stroke-width="16" stroke-dasharray="' + Math.max(0, len - gap).toFixed(2) + " " + (C - Math.max(0, len - gap)).toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '"/>';
@@ -159,7 +164,7 @@ function allocation(t) {
   }).join("");
   return '<section class="card a-alloc"><div class="card-h"><h2>Allocation</h2><span class="hint">by type · KWD</span></div><div class="donut-wrap">' +
     '<div class="donut" role="img" aria-label="Allocation by type"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="' + R + '" fill="none" stroke="var(--line-2)" stroke-width="16"/>' + arcs + '</svg><div class="c"><b>' + nf(t.tv, 0) + "</b><small>KWD total</small></div></div>" +
-    '<div class="legend">' + L.map((p) => '<button class="lg" data-act="tab" data-tab="' + p.id + '"><i class="sw c' + p.col + '"></i><span class="ln">' + esc(p.name) + "<small>" + nf(p.value, 0) + " KWD</small></span><b>" + ((p.value / t.tv) * 100).toFixed(1) + "%</b></button>").join("") + "</div></div>" +
+    '<div class="legend">' + L.map((p) => '<button class="lg" data-act="tab" data-tab="' + p.tab + '"><i class="sw c' + p.col + '"></i><span class="ln">' + esc(p.name) + "<small>" + nf(p.value, 0) + " KWD</small></span><b>" + ((p.value / t.tv) * 100).toFixed(1) + "%</b></button>").join("") + "</div></div>" +
     '<p class="hint">USD at ' + nf(t.fx, 5) + " KWD.</p></section>";
 }
 
@@ -299,26 +304,33 @@ function fxCard(t) {
 }
 
 /* ---------- history ---------- */
-const RANGES = [["1M", "1M"], ["3M", "3M"], ["YTD", "YTD"], ["1Y", "1Y"], ["All", "All"]];
+const RANGES = [["1D", "1D"], ["1M", "1M"], ["3M", "3M"], ["YTD", "YTD"], ["1Y", "1Y"], ["All", "All"]];
 
 export function vHistory() {
   let h = brandBar() + '<header class="head"><div><h1>History</h1><div class="eyebrow">Performance against the market</div></div></header>';
-  h += '<div class="ctrls">' + seg("range", RANGES, S.range, "Period") + seg("basis", [["record", "Your record"], ["held", "Today's holdings"]], S.basis, "Basis") + "</div>";
+  // 1D is always today's holdings through the day: the daily record has one total per day, so it has no line within a day
+  const day = S.range === "1D";
+  h += '<div class="ctrls">' + seg("range", RANGES, S.range, "Period") + (day ? "" : seg("basis", [["record", "Your record"], ["held", "Today's holdings"]], S.basis, "Basis")) + "</div>";
+  if (day) return h + dayView();
   const from = rangeStart(S.range);
   h += S.basis === "record" ? recordView(from) : heldView(from);
   return h;
 }
 
-function compareCard(id, pts, bench, ret, benchRet, note) {
-  const diff = ret != null && benchRet != null ? ret - benchRet : null;
-  let h = '<section class="card hero"><div class="kpis3"><div class="kpi"><span class="eyebrow">Portfolio</span><span class="v ' + cls(ret) + '">' + pct(ret) + '</span></div>' +
-    '<div class="kpi"><span class="eyebrow">' + esc(benchName(S.bench)) + '</span><span class="v ' + cls(benchRet) + '">' + pct(benchRet) + "</span></div>" +
-    '<div class="kpi"><span class="eyebrow">Difference</span><span class="v ' + cls(diff) + '">' + (diff == null ? "—" : signed(diff * 100, 1) + " pts") + "</span></div></div>";
+const fmtDate = (x) => new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// o: { tipX(x), axisX(x, span), dp (decimals of the %s), vlines: [x] }
+function compareCard(id, pts, bench, ret, benchRet, note, o = {}) {
+  const dp = o.dp ?? 1, tipX = o.tipX || fmtDate;
+  const diff = ret != null && benchRet != null ? +((ret - benchRet) * 100).toFixed(dp) : null; // in points, coloured as shown
+  let h = '<section class="card hero"><div class="kpis3"><div class="kpi"><span class="eyebrow">Portfolio</span><span class="v ' + cls(ret) + '">' + pct(ret, dp) + '</span></div>' +
+    '<div class="kpi"><span class="eyebrow">' + esc(benchName(S.bench)) + '</span><span class="v ' + cls(benchRet) + '">' + pct(benchRet, dp) + "</span></div>" +
+    '<div class="kpi"><span class="eyebrow">Difference</span><span class="v ' + cls(diff) + '">' + (diff == null ? "—" : signed(diff, dp) + " pts") + "</span></div></div>";
   const series = [{ name: "Portfolio", cls: ret != null && ret < 0 ? "sneg" : "s1", pts }];
   if (bench) series.push({ name: benchName(S.bench), cls: "s2", pts: bench });
   h += lineChart(id, {
-    series, area: true, label: "Portfolio return against " + benchName(S.bench), fmtY: fmtPctAxis, fmtX, refs: [{ y: 0, cls: "zero" }],
-    tip: (x, v) => esc(new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) + '<b>Portfolio ' + pct(v[0]) + "</b>" + (v.length > 1 ? "<b class=\"t2\">" + esc(benchName(S.bench)) + " " + pct(v[1]) + "</b>" : ""),
+    series, area: true, label: "Portfolio return against " + benchName(S.bench), fmtY: fmtPctAxis, fmtX: o.axisX || fmtX, refs: [{ y: 0, cls: "zero" }], vlines: o.vlines,
+    tip: (x, v) => esc(tipX(x)) + '<b>Portfolio ' + pct(v[0], dp) + "</b>" + (v.length > 1 ? "<b class=\"t2\">" + esc(benchName(S.bench)) + " " + pct(v[1], dp) + "</b>" : ""),
   });
   h += '<div class="lgd"><span><i class="s1"></i>Portfolio</span><span><i class="s2"></i>' + seg("bench", BENCHES.map(([s, n]) => [s, n.replace(/ \(.*\)/, "")]), S.bench, "Compare with") + "</span></div>";
   if (note) h += '<p class="hint">' + note + "</p>";
@@ -356,7 +368,8 @@ function recordView(from) {
 }
 
 function heldPositions() {
-  return S.holdings.map((x) => position(x, S)).filter((r) => r.sh > 0).map((r) => ({ id: r.id, ticker: r.ticker, sym: yahooSymbol(r), sh: r.sh, ccy: acctOf(r.acct).ccy, acct: r.acct }));
+  return S.holdings.map((x) => position(x, S)).filter((r) => r.sh > 0)
+    .map((r) => ({ id: r.id, ticker: r.ticker, sym: yahooSymbol(r), sh: r.sh, ccy: acctOf(r.acct).ccy, acct: r.acct, prev: r.prev, px: r.px, pxAt: r.pxAt }));
 }
 function heldData(range) {
   const pos = heldPositions(), hr = range === "All" ? "5y" : "1y";
@@ -376,8 +389,36 @@ function heldView(from) {
   return compareCard("ch-held", pts, bench, hs.ret, b ? b[b.length - 1] : null, note) + periodList(from, hs);
 }
 
+// 1D: the latest session of each market (5-minute prices), the shares you hold now against each previous close.
+// Same numbers as Today's change on the Overview; Kuwait trades in the morning and the US in the evening, Kuwait time.
+function dayView() {
+  const pos = heldPositions(), q = S.live[S.bench];
+  const { data, loading } = history("1d", [...new Set([...pos.map((p) => p.sym), S.bench])]);
+  const ds = daySeries(pos, data, fxRate(S), { sym: S.bench, prev: q && q.prev, px: q && q.price, pxAt: q && q.at });
+  if (ds.pts.length < 2) return '<section class="card"><p class="hint">' + (loading ? "Loading today's prices…" : "No prices through the day for your holdings yet.") + "</p></section>";
+  // Trading time: one step per 5-minute price, so the hours between sessions (Kuwait morning, US evening, weekends)
+  // are skipped; a dashed line marks each jump.
+  const ms = ds.pts.map((p) => p.t * 1000), real = (x) => ms[Math.max(0, Math.min(ms.length - 1, Math.round(x)))];
+  const pts = ds.pts.map((p, i) => ({ x: i, y: p.r }));
+  const bench = ds.benchRet != null ? ds.pts.map((p, i) => ({ x: i, y: p.b })) : null;
+  const vlines = [];
+  for (let i = 1; i < ms.length; i++) if (ms[i] - ms[i - 1] > 30 * 60e3) vlines.push(i - 0.5);
+  // across two days (e.g. Boursa Kuwait on Thursday, the US on Friday) the axis shows the weekday too
+  const twoDays = key(new Date(ms[0])) !== key(new Date(ms[ms.length - 1]));
+  const axisX = (x) => (twoDays ? new Date(real(x)).toLocaleDateString("en-GB", { weekday: "short" }) + " " : "") + fmtTime(real(x));
+  const tipX = (x) => new Date(real(x)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " + fmtTime(real(x));
+  const sess = [["kw", "Boursa Kuwait"], ["us", "US"]].map(([m, name]) => {
+    const d = ds.rows.filter((r) => acctOf(r.acct).market === m).map((r) => r.from).sort().pop();
+    return d ? [d, name + " " + parse(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })] : null;
+  }).filter(Boolean).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((x) => x[1]);
+  const left = loading ? [] : pos.filter((p) => !data[p.sym]).map((p) => p.ticker);
+  const note = "Latest session: " + sess.join(" · ") + " (Kuwait time; the hours between sessions are skipped). The shares you hold now against each one's previous close: the same KWD as Today's change on the Overview. The % is on listed holdings only, since Portfolio and Unlisted don't move day to day." +
+    (left.length ? " No prices through the day for " + esc(left.join(", ")) + "." : "");
+  return compareCard("ch-day", pts, bench, ds.ret, ds.benchRet, note, { tipX, axisX, dp: 2, vlines }) + periodList(null, ds, 2);
+}
+
 // Each holding over the period: price change and what it added, in KWD.
-function periodList(from, hs) {
+function periodList(from, hs, dp = 1) {
   if (!canFetch()) return "";
   if (!hs) {
     const { pos, data } = heldData(S.range);
@@ -389,7 +430,7 @@ function periodList(from, hs) {
   let h = '<section class="card"><div class="acct-h"><h2>Holdings over this period</h2><span class="hint">by KWD added</span></div><div class="plist">';
   show.forEach((r) => {
     if (!r) { h += '<div class="pgap">…</div>'; return; }
-    h += '<button class="prow" data-act="detail" data-id="' + esc(r.id) + '"><b>' + av(r.ticker) + esc(r.ticker) + (r.late ? ' <small class="muted">since ' + fmtDay(r.from) + "</small>" : "") + '</b><span class="mono ' + cls(r.ret) + '">' + pct(r.ret) + '</span><span class="mono ' + cls(r.kwd) + '">' + signed(r.kwd, 3) + "</span></button>";
+    h += '<button class="prow" data-act="detail" data-id="' + esc(r.id) + '"><b>' + av(r.ticker) + esc(r.ticker) + (r.late ? ' <small class="muted">since ' + fmtDay(r.from) + "</small>" : "") + '</b><span class="mono ' + cls(r.ret) + '">' + pct(r.ret, dp) + '</span><span class="mono ' + cls(r.kwd) + '">' + signed(r.kwd, 3) + "</span></button>";
   });
   h += '</div><div class="ptot"><span>All listed holdings</span><span class="mono ' + cls(total) + '">' + signed(total, 3) + " KWD</span></div>";
   if (rows.length > 8) h += '<button class="linkbtn" data-act="toggle" data-k="perfAll">' + (S.perfAll ? "Show fewer" : "Show all " + rows.length) + "</button>";
