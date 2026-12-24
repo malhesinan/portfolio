@@ -12,7 +12,8 @@ Mobile-first; installable on iPhone (Safari → Share → Add to Home Screen).
   **Shared with Daily Compass's Portfolio tab**: both apps read and write the same rows, so they always show the same numbers.
   Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
   Nothing is kept in the browser except the sign-in token and view settings (last tab, sort, chart periods, benchmark).
-- Sign-in: `public/meshari-auth.js` (shared module, v1.2.1, unchanged copy). A new device asks for email and password, then a 6-digit authenticator code, once;
+- Sign-in: `public/meshari-auth.js` (shared module, v1.2.2, unchanged copy), which loads the Supabase library from `public/vendor/supabase-js-2.120.0.js` beside it.
+  No code comes from an outside server since 25 Dec 2026 (the library used to be loaded from jsDelivr); where the file came from and how it was checked: `public/vendor/README.md`. A new device asks for email and password, then a 6-digit authenticator code, once;
   after that it opens straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).
@@ -55,6 +56,7 @@ Prices and the USD/KWD rate only come from live market data; a ticker with no li
 | `src/chart.js` · `src/logo.js` | Line charts · the Portfolio mark |
 | `src/main.js` | Start-up: sign-in through `MeshariAuth.start()` |
 | `public/meshari-auth.js` | Shared sign-in, Devices panel, sign out this device |
+| `public/vendor/` | The Supabase library (supabase-js 2.120.0), the unchanged file of its npm package, with its licence and where it came from |
 | `public/sw.js` | Service worker: caches the app's files (never data) |
 | `supabase/functions/market/index.ts` | Edge Function: quotes, market hours, price history |
 
