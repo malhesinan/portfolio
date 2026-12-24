@@ -2,7 +2,7 @@
 // - Page (HTML): network first, fall back to the cached copy when offline.
 // - Static files (JS/CSS/fonts/icons/the pinned supabase-js file): cache first (app filenames change on every build).
 // - Supabase API calls are not touched. No app data is ever stored here: it lives only in Supabase.
-const CACHE = 'portfolio-v2';
+const CACHE = 'portfolio-v3';
 const STATIC_HOSTS = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', (event) => {
